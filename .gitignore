@@ -1,0 +1,24 @@
+node_modules
+public/tesseract
+.next
+out
+.env
+.env.local
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
+
+# 환경변수: 실제 키가 든 파일은 모두 제외, 예시 파일만 올려요
+.env*
+!.env.example
+
+# 배포·로그·인증서
+.vercel
+*.log
+npm-debug.log*
+*.pem
+*.key
+
+# 로컬 백업·임시
+backup-*
+coverage

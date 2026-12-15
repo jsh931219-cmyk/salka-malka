@@ -1,0 +1,448 @@
+"use client";
+
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { DEFAULT_UNIT_IDS } from "@/lib/constants/units";
+import { initAnalytics, trackEvent } from "@/lib/analytics/tracker";
+import {
+  clearProfile,
+  loadDraft,
+  loadItems,
+  loadProfile,
+  saveDraft,
+  saveItems,
+  saveProfile,
+} from "@/lib/storage/localStore";
+import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  deleteRemoteItem,
+  pullAndMerge,
+  pushItem,
+  pushProfile,
+} from "@/lib/supabase/sync";
+import { createUuid } from "@/lib/utils/id";
+import type {
+  DecisionStatus,
+  DraftItem,
+  RevisitIntervalDays,
+  ScaleRoundChoice,
+  UserProfile,
+  WishItem,
+} from "@/types";
+
+interface AppContextValue {
+  hydrated: boolean;
+  profile: UserProfile | null;
+  items: WishItem[];
+  draft: DraftItem | null;
+  pendingRevisitItems: WishItem[];
+  boughtItems: WishItem[];
+  resistedItems: WishItem[];
+  startGuestSession: () => UserProfile;
+  signInWithGoogle: (
+    next?: string
+  ) => Promise<{ mode: "supabase" | "demo" | "error" }>;
+  signOut: () => Promise<void>;
+  updateUserName: (name: string) => void;
+  updateSelectedUnits: (unitIds: string[]) => void;
+  updateEmailOptInDefault: (days: RevisitIntervalDays | null) => void;
+  setDraftItem: (draft: DraftItem | null) => void;
+  saveDecision: (params: {
+    draft: DraftItem;
+    status: DecisionStatus;
+    scaleRounds: ScaleRoundChoice[];
+    revisitDays?: RevisitIntervalDays | null;
+  }) => WishItem;
+  resolveThinkingItem: (
+    itemId: string,
+    outcome: "bought" | "resisted"
+  ) => void;
+  rescheduleItem: (
+    itemId: string,
+    days: RevisitIntervalDays | null
+  ) => WishItem | null;
+  deleteItem: (itemId: string) => void;
+}
+
+const AppContext = createContext<AppContextValue | null>(null);
+
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [items, setItems] = useState<WishItem[]>([]);
+  const [draft, setDraftState] = useState<DraftItem | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrate() {
+      let nextProfile = loadProfile();
+      let nextItems = loadItems();
+      initAnalytics(nextProfile?.id);
+
+      // Supabase 세션이 있으면 서버의 프로필/보관함과 합칩니다.
+      const supabase = isSupabaseConfigured() ? createClient() : null;
+      if (supabase) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          const user = data.session?.user;
+          if (user) {
+            const merged = await pullAndMerge(user, nextProfile, nextItems);
+            nextProfile = merged.profile;
+            nextItems = merged.items;
+            saveProfile(nextProfile);
+            saveItems(nextItems);
+          } else if (nextProfile?.authMode === "google") {
+            // 세션이 만료된 경우: 비로그인 상태로 전환
+            nextProfile = {
+              ...nextProfile,
+              isLoggedIn: false,
+              authMode: "guest",
+              email: null,
+            };
+            saveProfile(nextProfile);
+          }
+        } catch (error) {
+          console.warn("[sync] 서버 동기화 실패, 기기 데이터를 사용합니다.", error);
+        }
+      }
+
+      if (cancelled) return;
+      setProfile(nextProfile);
+      setItems(nextItems);
+      setDraftState(loadDraft());
+      setHydrated(true);
+    }
+
+    void hydrate();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const persistProfile = useCallback((next: UserProfile) => {
+    setProfile(next);
+    saveProfile(next);
+    void pushProfile(next);
+  }, []);
+
+  const startGuestSession = useCallback((): UserProfile => {
+    if (profile) {
+      trackEvent("auth_started", { mode: "guest", returning: true });
+      return profile;
+    }
+    const next: UserProfile = {
+      id: createUuid(),
+      name: "",
+      email: null,
+      isLoggedIn: false,
+      authMode: "guest",
+      selectedUnitIds: DEFAULT_UNIT_IDS,
+      emailOptInDefault: null,
+      createdAt: new Date().toISOString(),
+    };
+    persistProfile(next);
+    trackEvent("auth_started", { mode: "guest", returning: false });
+    return next;
+  }, [persistProfile, profile]);
+
+  const signInWithGoogle = useCallback(async (
+    nextPath?: string
+  ): Promise<{ mode: "supabase" | "demo" | "error" }> => {
+    trackEvent("auth_started", { mode: "google" });
+
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      const query = nextPath ? `?next=${encodeURIComponent(nextPath)}` : "";
+      const result = await supabase?.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/api/auth/callback${query}`,
+        },
+      });
+      // 실제 로그인이 실패했을 때 데모 로그인으로 넘어가지 않습니다.
+      return { mode: !result || result.error ? "error" : "supabase" };
+    }
+
+    // Supabase 환경변수가 없는 로컬 개발/체험 환경용 Google 데모 로그인
+    const next: UserProfile = {
+      id: profile?.id ?? createUuid(),
+      name: profile?.name ?? "",
+      email: profile?.email ?? "hello@salkka.kr",
+      isLoggedIn: true,
+      authMode: "demo-google",
+      selectedUnitIds: profile?.selectedUnitIds ?? DEFAULT_UNIT_IDS,
+      emailOptInDefault: profile?.emailOptInDefault ?? 3,
+      createdAt: profile?.createdAt ?? new Date().toISOString(),
+    };
+    persistProfile(next);
+    return { mode: "demo" };
+  }, [persistProfile, profile]);
+
+  const signOut = useCallback(async () => {
+    if (isSupabaseConfigured()) {
+      const supabase = createClient();
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
+    }
+    // 계정 기록은 서버에 있으므로, 공용 기기에 남지 않게 비웁니다.
+    if (profile?.authMode === "google") {
+      saveItems([]);
+      setItems([]);
+    }
+    clearProfile();
+    setProfile(null);
+  }, [profile?.authMode]);
+
+  const updateUserName = useCallback(
+    (name: string) => {
+      const trimmed = name.trim();
+      const base: UserProfile = profile ?? {
+        id: createUuid(),
+        name: trimmed,
+        email: null,
+        isLoggedIn: false,
+        authMode: "guest",
+        selectedUnitIds: DEFAULT_UNIT_IDS,
+        emailOptInDefault: null,
+        createdAt: new Date().toISOString(),
+      };
+      const next: UserProfile = { ...base, name: trimmed };
+      persistProfile(next);
+      trackEvent("step_completed", { step: "onboarding_name" });
+    },
+    [persistProfile, profile]
+  );
+
+  const updateSelectedUnits = useCallback(
+    (unitIds: string[]) => {
+      const normalized = unitIds.length > 0 ? unitIds : DEFAULT_UNIT_IDS;
+      const base: UserProfile = profile ?? {
+        id: createUuid(),
+        name: "",
+        email: null,
+        isLoggedIn: false,
+        authMode: "guest",
+        selectedUnitIds: normalized,
+        emailOptInDefault: null,
+        createdAt: new Date().toISOString(),
+      };
+      const next: UserProfile = { ...base, selectedUnitIds: normalized };
+      persistProfile(next);
+      trackEvent("unit_preferences_saved", {
+        unitIds: normalized,
+        count: normalized.length,
+      });
+    },
+    [persistProfile, profile]
+  );
+
+  const updateEmailOptInDefault = useCallback(
+    (days: RevisitIntervalDays | null) => {
+      if (!profile) return;
+      const next: UserProfile = { ...profile, emailOptInDefault: days };
+      persistProfile(next);
+      trackEvent("revisit_email_opt_in", {
+        enabled: days !== null,
+        days,
+      });
+    },
+    [persistProfile, profile]
+  );
+
+  const setDraftItem = useCallback((nextDraft: DraftItem | null) => {
+    setDraftState(nextDraft);
+    saveDraft(nextDraft);
+  }, []);
+
+  const saveDecision = useCallback(
+    ({
+      draft: currentDraft,
+      status,
+      scaleRounds,
+      revisitDays = null,
+    }: {
+      draft: DraftItem;
+      status: DecisionStatus;
+      scaleRounds: ScaleRoundChoice[];
+      revisitDays?: RevisitIntervalDays | null;
+    }): WishItem => {
+      const now = new Date();
+      const revisitAt =
+        status === "thinking" && revisitDays
+          ? new Date(
+              now.getTime() + revisitDays * 24 * 60 * 60 * 1000
+            ).toISOString()
+          : null;
+
+      const newItem: WishItem = {
+        id: createUuid(),
+        name: currentDraft.name,
+        price: currentDraft.price,
+        imageUrl: currentDraft.imageUrl,
+        bgRemoved: currentDraft.bgRemoved,
+        status,
+        scaleRounds,
+        concern: currentDraft.concern ?? null,
+        revisitDays: status === "thinking" ? revisitDays : null,
+        revisitAt,
+        // 로그인 없이 저장한 고민은 나중에 로그인해도 메일을 보내지 않아요.
+        revisitEmailSent: status === "thinking" && !profile?.isLoggedIn,
+        createdAt: now.toISOString(),
+        decidedAt: status !== "thinking" ? now.toISOString() : null,
+      };
+
+      const nextItems = [newItem, ...items];
+      setItems(nextItems);
+      saveItems(nextItems);
+      void pushItem(newItem);
+
+      trackEvent("decision_made", {
+        itemId: newItem.id,
+        price: newItem.price,
+        status,
+        revisitDays,
+        scaleRoundsCount: scaleRounds.length,
+      });
+
+      if (status === "thinking" && profile?.isLoggedIn) {
+        trackEvent("revisit_email_opt_in", {
+          enabled: revisitDays !== null,
+          days: revisitDays,
+        });
+      }
+
+      setDraftItem(null);
+      return newItem;
+    },
+    [items, profile?.isLoggedIn, setDraftItem]
+  );
+
+  const resolveThinkingItem = useCallback(
+    (itemId: string, outcome: "bought" | "resisted") => {
+      const nextItems = items.map((item) =>
+        item.id === itemId
+          ? {
+              ...item,
+              status: outcome,
+              decidedAt: new Date().toISOString(),
+            }
+          : item
+      );
+      setItems(nextItems);
+      saveItems(nextItems);
+      const changed = nextItems.find((item) => item.id === itemId);
+      if (changed) void pushItem(changed);
+
+      trackEvent("revisit_answered", {
+        itemId,
+        outcome,
+      });
+    },
+    [items]
+  );
+
+  const rescheduleItem = useCallback(
+    (itemId: string, days: RevisitIntervalDays | null): WishItem | null => {
+      const target = items.find((item) => item.id === itemId);
+      if (!target) return null;
+      const changed: WishItem = {
+        ...target,
+        revisitDays: days,
+        revisitAt: days
+          ? new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+          : null,
+        revisitEmailSent: !profile?.isLoggedIn,
+      };
+      const nextItems = items.map((item) => (item.id === itemId ? changed : item));
+      setItems(nextItems);
+      saveItems(nextItems);
+      void pushItem(changed);
+      return changed;
+    },
+    [items, profile?.isLoggedIn]
+  );
+
+  const deleteItem = useCallback(
+    (itemId: string) => {
+      const nextItems = items.filter((item) => item.id !== itemId);
+      setItems(nextItems);
+      saveItems(nextItems);
+      void deleteRemoteItem(itemId);
+    },
+    [items]
+  );
+
+  const pendingRevisitItems = useMemo(
+    () => items.filter((i) => i.status === "thinking"),
+    [items]
+  );
+  const boughtItems = useMemo(
+    () => items.filter((i) => i.status === "bought"),
+    [items]
+  );
+  const resistedItems = useMemo(
+    () => items.filter((i) => i.status === "resisted"),
+    [items]
+  );
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      hydrated,
+      profile,
+      items,
+      draft,
+      pendingRevisitItems,
+      boughtItems,
+      resistedItems,
+      startGuestSession,
+      signInWithGoogle,
+      signOut,
+      updateUserName,
+      updateSelectedUnits,
+      updateEmailOptInDefault,
+      setDraftItem,
+      saveDecision,
+      resolveThinkingItem,
+      rescheduleItem,
+      deleteItem,
+    }),
+    [
+      hydrated,
+      profile,
+      items,
+      draft,
+      pendingRevisitItems,
+      boughtItems,
+      resistedItems,
+      startGuestSession,
+      signInWithGoogle,
+      signOut,
+      updateUserName,
+      updateSelectedUnits,
+      updateEmailOptInDefault,
+      setDraftItem,
+      saveDecision,
+      resolveThinkingItem,
+      rescheduleItem,
+      deleteItem,
+    ]
+  );
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+export function useApp(): AppContextValue {
+  const ctx = useContext(AppContext);
+  if (!ctx) {
+    throw new Error("useApp must be used within AppProvider");
+  }
+  return ctx;
+}

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/revisit/cron",
+      "schedule": "0 10 * * *"
+    }
+  ]
+}

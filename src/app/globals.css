@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  background: #f4f4f5;
+  color: #18181b;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-weight: 400;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+}
+
+/* 자간 -2%: em 단위는 상속하면 본문 크기 기준 px로 굳어서, 모든 요소에 직접 줘요 */
+*,
+*::before,
+*::after,
+button,
+input,
+textarea,
+select {
+  letter-spacing: -0.02em;
+}
+
+@layer components {
+  .btn {
+    @apply flex h-14 w-full items-center justify-center gap-2 rounded-2xl px-4 text-[15px] transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-35;
+  }
+  .btn-primary {
+    @apply btn bg-mono-ink text-white hover:bg-mono-primary;
+  }
+  .btn-outline {
+    @apply btn border border-mono-ink bg-white text-mono-ink hover:bg-mono-subtle;
+  }
+  .flow-primary {
+    @apply flex min-h-[54px] w-full items-center justify-center rounded-[14px] bg-[#131313] px-4 text-base text-white disabled:cursor-not-allowed disabled:bg-[#d9d9d9] disabled:text-[#6e6e6e];
+  }
+  .flow-outline {
+    @apply flex min-h-[54px] w-full items-center justify-center rounded-[14px] border border-[#d9d9d9] bg-white px-4 text-base text-[#1f1f1f];
+  }
+  .flow-link {
+    @apply flex min-h-9 w-full items-center justify-center text-[13px] text-[#6e6e6e];
+  }
+  /* Figma: 마지막 요소에 따라 버튼 묶음의 아래 여백이 달라요 (글자 링크 56px, 외곽선 버튼 38px, 채운 버튼 30px). */
+  .flow-footer:has(> .flow-link:last-child) {
+    margin-bottom: 26px;
+  }
+  .flow-footer:has(> .flow-outline:last-child) {
+    margin-bottom: 8px;
+  }
+  .field {
+    @apply h-14 w-full rounded-2xl border border-mono-border bg-white px-4 text-base outline-none placeholder:text-mono-muted focus:border-mono-ink;
+  }
+  .card {
+    @apply rounded-2xl border border-mono-border bg-mono-surface p-5;
+  }
+  .text-link {
+    @apply text-sm text-mono-secondary underline underline-offset-4 hover:text-mono-ink;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid #09090b;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* 인식 중 점 애니메이션: 디자인의 두 프레임(A/B)을 번갈아 보여줍니다. */
+@keyframes loading-swap {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.loading-a { animation: loading-swap 1s steps(1) infinite; }
+.loading-b { opacity: 0; animation: loading-swap 1s steps(1) 0.5s infinite; }

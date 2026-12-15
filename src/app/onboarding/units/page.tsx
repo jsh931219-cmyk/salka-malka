@@ -1,0 +1,80 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Screen } from "@/components/Screen";
+import { useApp } from "@/context/AppContext";
+import {
+  DEFAULT_UNIT_IDS,
+  UNIT_CATALOG,
+  UNIT_TIER_LABELS,
+} from "@/lib/constants/units";
+import type { UnitTier } from "@/types";
+
+export default function UnitsPage() {
+  const router = useRouter();
+  const { hydrated, profile, updateSelectedUnits } = useApp();
+  const [selected, setSelected] = useState<string[]>(DEFAULT_UNIT_IDS);
+
+  useEffect(() => {
+    if (hydrated && profile) setSelected(profile.selectedUnitIds);
+  }, [hydrated, profile]);
+
+  function toggle(id: string) {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }
+
+  return (
+    <Screen
+      step="onboarding_units"
+      title={"무엇으로 바꿔 볼까요?"}
+      description="아끼는 것을 골라 주세요. 고른 순서대로 저울에 올라가요."
+      back="/onboarding/name"
+      footer={
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={selected.length === 0}
+          onClick={() => {
+            updateSelectedUnits(selected);
+            router.push("/register");
+          }}
+        >
+          {selected.length}개 골랐어요
+        </button>
+      }
+    >
+      <div className="space-y-6">
+        {(Object.keys(UNIT_TIER_LABELS) as UnitTier[]).map((tier) => (
+          <section key={tier}>
+            <h2 className="mb-2.5 text-xs text-mono-secondary font-semibold">
+              {UNIT_TIER_LABELS[tier]}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {UNIT_CATALOG.filter((u) => u.tier === tier).map((unit) => {
+                const on = selected.includes(unit.id);
+                return (
+                  <button
+                    key={unit.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggle(unit.id)}
+                    className={`rounded-full border px-4 py-2.5 text-sm transition ${
+                      on
+                        ? "border-mono-ink bg-mono-ink text-white"
+                        : "border-mono-border bg-white"
+                    }`}
+                  >
+                    {unit.name}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </Screen>
+  );
+}
