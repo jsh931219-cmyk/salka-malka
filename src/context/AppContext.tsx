@@ -19,7 +19,11 @@ import {
   saveItems,
   saveProfile,
 } from "@/lib/storage/localStore";
-import { createClient, isSupabaseConfigured } from "@/lib/supabase/client";
+import {
+  createClient,
+  isDemoLoginEnabled,
+  isSupabaseConfigured,
+} from "@/lib/supabase/client";
 import {
   deleteRemoteItem,
   pullAndMerge,
@@ -170,7 +174,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { mode: !result || result.error ? "error" : "supabase" };
     }
 
-    // Supabase 환경변수가 없는 로컬 개발/체험 환경용 Google 데모 로그인
+    // 공개 배포에서는 가짜 로그인을 만들지 않습니다.
+    if (!isDemoLoginEnabled()) return { mode: "error" };
+
+    // Supabase 환경변수가 없는 로컬 개발 환경용 Google 데모 로그인
     const next: UserProfile = {
       id: profile?.id ?? createUuid(),
       name: profile?.name ?? "",

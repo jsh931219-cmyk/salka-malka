@@ -10,6 +10,9 @@ import {
   isRevisitDismissedInSession,
   markRevisitDismissedInSession,
 } from "@/lib/storage/localStore";
+import { isGoogleLoginAvailable } from "@/lib/supabase/client";
+
+const SOURCE_URL = "https://github.com/jsh931219-cmyk/salka-malka";
 
 export default function StartPage() {
   const router = useRouter();
@@ -71,7 +74,12 @@ export default function StartPage() {
       >
         <ItemSummary item={askItem} className="mt-[34px]" />
         <InfoCard className="mt-6 min-h-[138px]">
-          {askItem.concern && <Field label="그때 고민했던 이유" value={formatConcerns(askItem.concern)} />}
+          {askItem.concern && (
+            <Field
+              label="그때 고민했던 이유"
+              value={formatConcerns(askItem.concern)}
+            />
+          )}
           <p className="text-sm leading-5 text-[#6e6e6e]">
             지금도 이 가격을 지불할 만큼 갖고 싶은가요?
           </p>
@@ -81,43 +89,62 @@ export default function StartPage() {
   }
 
   return (
-    <Screen
-      step="start"
-      showArchive={Boolean(profile)}
-      footer={
-        <>
-          <button type="button" className="btn-primary" onClick={handleGoogle}>
-            <span aria-hidden className="text-base">
-              G
-            </span>
-            구글 로그인으로 시작하기
-          </button>
-          {error && <p className="text-center text-sm">{error}</p>}
-          <button
-            type="button"
-            className="text-link mx-auto block py-2"
-            onClick={() => {
-              startGuestSession();
-              router.push(nextPath);
-            }}
-          >
-            로그인없이 둘러보기
-          </button>
-        </>
-      }
-    >
-      <div className="flex flex-col pt-[clamp(24px,18.65dvh,163px)] text-center">
-        {/* Figma 01: 303×209 상자에 은색 저울 이미지를 잘라 보여 줘요 */}
-        <div className="relative mx-auto aspect-[303/209] w-full max-w-[303px] animate-float-subtle overflow-hidden">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/figma/start-scale.png"
-            alt="은색 저울"
-            className="pointer-events-none absolute left-0 top-[-23.92%] h-[144.98%] w-full max-w-none"
-          />
+    <>
+      <Screen
+        step="start"
+        showArchive={Boolean(profile)}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleGoogle}
+              disabled={!isGoogleLoginAvailable()}
+            >
+              <span aria-hidden className="text-base">
+                G
+              </span>
+              {isGoogleLoginAvailable()
+                ? "구글 로그인으로 시작하기"
+                : "구글 로그인은 준비 중이에요"}
+            </button>
+            {error && <p className="text-center text-sm">{error}</p>}
+            <button
+              type="button"
+              className="text-link mx-auto block py-2"
+              onClick={() => {
+                startGuestSession();
+                router.push(nextPath);
+              }}
+            >
+              로그인없이 둘러보기
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col pt-[clamp(24px,18.65dvh,163px)] text-center">
+          {/* Figma 01: 303×209 상자에 은색 저울 이미지를 잘라 보여 줘요 */}
+          <div className="relative mx-auto aspect-[303/209] w-full max-w-[303px] animate-float-subtle overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/figma/start-scale.png"
+              alt="은색 저울"
+              className="pointer-events-none absolute left-0 top-[-23.92%] h-[144.98%] w-full max-w-none"
+            />
+          </div>
+          <h1 className="mt-[27px] text-4xl font-extrabold tracking-tight">
+            살까 말까
+          </h1>
         </div>
-        <h1 className="mt-[27px] text-4xl font-extrabold tracking-tight">살까 말까</h1>
-      </div>
-    </Screen>
+      </Screen>
+      <a
+        href={SOURCE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="fixed bottom-2 left-1/2 -translate-x-1/2 text-[11px] text-[#a1a1aa] underline"
+      >
+        소스 코드 (GitHub · AGPL-3.0)
+      </a>
+    </>
   );
 }
