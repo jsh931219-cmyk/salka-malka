@@ -8,6 +8,7 @@ import { trackEvent, trackOnce } from "@/lib/analytics/tracker";
 import { getUnitById } from "@/lib/constants/units";
 import {
   DEFAULT_UNIT_IDS,
+  sanitizeUnitIds,
   UNIT_CATALOG,
   UNIT_TIER_LABELS,
 } from "@/lib/constants/units";
@@ -19,7 +20,7 @@ export default function UnitsPage() {
   const [selected, setSelected] = useState<string[]>(DEFAULT_UNIT_IDS);
 
   useEffect(() => {
-    if (hydrated && profile) setSelected(profile.selectedUnitIds);
+    if (hydrated && profile) setSelected(sanitizeUnitIds(profile.selectedUnitIds));
   }, [hydrated, profile]);
 
   function toggle(id: string) {
@@ -38,8 +39,8 @@ export default function UnitsPage() {
   return (
     <Screen
       step="onboarding_units"
-      title={"무엇으로 바꿔 볼까요?"}
-      description="아끼는 것을 골라 주세요. 고른 순서대로 저울에 올라가요."
+      title="어떤 소비와 비교해 볼까요?"
+      description="평소 자주 하거나 좋아하는 소비를 골라주세요. 사고 싶은 물건의 가격을 선택한 항목으로 환산해 드려요."
       back="/onboarding/name"
       footer={
         <button

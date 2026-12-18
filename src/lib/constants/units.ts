@@ -17,23 +17,18 @@ export function getMinimumWage(date: Date = new Date()): number {
   return MINIMUM_WAGE_BY_YEAR[known.length ? Math.max(...known) : 2026];
 }
 
+/** 카테고리 이름 없이 가격대만 보여 줍니다. */
 export const UNIT_TIER_LABELS: Record<UnitTier, string> = {
-  snack: "소소한 간식 · 1만 원 미만",
-  meal: "든든한 한 끼 · 1~3만 원대",
-  experience: "큰 마음 쓰는 것 · 5만 원 이상",
+  snack: "1만 원 미만",
+  meal: "1만 원 이상 ~ 5만 원 미만",
+  experience: "5만 원 이상",
 };
 
+/**
+ * 소비 비교 항목. 제외한 항목(편의점 도시락·영화 티켓·제주도 여행)은 이전에 저장된 선택값에
+ * 남아 있어도 getUnitById가 undefined를 돌려줘 안전하게 건너뜁니다. (복구하려면 여기에 다시 추가)
+ */
 export const UNIT_CATALOG: UnitDefinition[] = [
-  // 소소한 간식
-  {
-    id: "americano",
-    name: "아메리카노",
-    price: 4500,
-    counterUnit: "잔",
-    tier: "snack",
-    tierLabel: UNIT_TIER_LABELS.snack,
-    emoji: "☕",
-  },
   {
     id: "bungeoppang",
     name: "붕어빵",
@@ -44,33 +39,31 @@ export const UNIT_CATALOG: UnitDefinition[] = [
     emoji: "🐟",
   },
   {
-    id: "lunchbox",
-    name: "편의점 도시락",
-    price: 5500,
+    id: "salt-bread",
+    name: "소금빵",
+    price: 3000,
     counterUnit: "개",
     tier: "snack",
     tierLabel: UNIT_TIER_LABELS.snack,
-    emoji: "🍱",
+    emoji: "🥐",
+  },
+  {
+    id: "americano",
+    name: "아메리카노",
+    price: 4500,
+    counterUnit: "잔",
+    tier: "snack",
+    tierLabel: UNIT_TIER_LABELS.snack,
+    emoji: "☕",
   },
   {
     id: "bubbletea",
     name: "버블티",
-    price: 6000,
+    price: 5500,
     counterUnit: "잔",
     tier: "snack",
     tierLabel: UNIT_TIER_LABELS.snack,
     emoji: "🧋",
-  },
-
-  // 든든한 한 끼
-  {
-    id: "malatang",
-    name: "마라탕",
-    price: 12000,
-    counterUnit: "그릇",
-    tier: "meal",
-    tierLabel: UNIT_TIER_LABELS.meal,
-    emoji: "🍲",
   },
   {
     id: "gukbap",
@@ -82,6 +75,15 @@ export const UNIT_CATALOG: UnitDefinition[] = [
     emoji: "🍚",
   },
   {
+    id: "malatang",
+    name: "마라탕",
+    price: 12000,
+    counterUnit: "그릇",
+    tier: "meal",
+    tierLabel: UNIT_TIER_LABELS.meal,
+    emoji: "🍲",
+  },
+  {
     id: "chicken",
     name: "치킨",
     price: 22000,
@@ -91,21 +93,19 @@ export const UNIT_CATALOG: UnitDefinition[] = [
     emoji: "🍗",
   },
   {
-    id: "movie",
+    id: "theme-park",
     indivisible: true,
-    name: "영화 티켓",
-    price: 15000,
+    name: "놀이공원 자유이용권",
+    price: 55000,
     counterUnit: "장",
-    tier: "meal",
-    tierLabel: UNIT_TIER_LABELS.meal,
-    emoji: "🎬",
+    tier: "experience",
+    tierLabel: UNIT_TIER_LABELS.experience,
+    emoji: "🎡",
   },
-
-  // 큰 마음 쓰는 것
   {
     id: "jeju-flight",
     indivisible: true,
-    name: "제주 편도 항공권",
+    name: "제주도 편도 항공권",
     price: 75000,
     counterUnit: "장",
     tier: "experience",
@@ -116,7 +116,7 @@ export const UNIT_CATALOG: UnitDefinition[] = [
     id: "concert",
     indivisible: true,
     name: "콘서트 티켓",
-    price: 130000,
+    price: 170000,
     counterUnit: "장",
     tier: "experience",
     tierLabel: UNIT_TIER_LABELS.experience,
@@ -125,7 +125,7 @@ export const UNIT_CATALOG: UnitDefinition[] = [
   {
     id: "airpods",
     indivisible: true,
-    name: "무선 이어폰",
+    name: "에어팟",
     price: 199000,
     counterUnit: "개",
     tier: "experience",
@@ -133,18 +133,24 @@ export const UNIT_CATALOG: UnitDefinition[] = [
     emoji: "🎧",
   },
   {
-    id: "jeju-trip",
+    id: "nintendo-switch",
     indivisible: true,
-    name: "제주도 여행",
-    price: 1000000,
-    counterUnit: "회",
+    name: "닌텐도 스위치",
+    price: 360000,
+    counterUnit: "대",
     tier: "experience",
     tierLabel: UNIT_TIER_LABELS.experience,
-    emoji: "🏝️",
+    emoji: "🎮",
   },
 ];
 
 export const DEFAULT_UNIT_IDS = ["malatang", "chicken", "americano"];
+
+/** 저장된 선택값에서 더 이상 없는 항목을 걸러 냅니다. 모두 사라졌으면 기본값을 돌려줍니다. */
+export function sanitizeUnitIds(ids: readonly string[] | null | undefined): string[] {
+  const valid = (ids ?? []).filter((id, i, all) => getUnitById(id) && all.indexOf(id) === i);
+  return valid.length > 0 ? valid : DEFAULT_UNIT_IDS;
+}
 
 export function getUnitById(id: string): UnitDefinition | undefined {
   return UNIT_CATALOG.find((u) => u.id === id);

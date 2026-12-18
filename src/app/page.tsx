@@ -180,7 +180,11 @@ export default function StartPage() {
           }`}
         >
           {/* Figma 01: 303×209 상자에 은색 저울 이미지를 잘라 보여 줘요 */}
-          <div className="relative mx-auto aspect-[303/209] w-full max-w-[303px] animate-float-subtle overflow-hidden">
+          <div
+            className={`relative mx-auto aspect-[303/209] w-full ${
+              consented ? "max-w-[303px]" : "max-w-[220px]"
+            } animate-float-subtle overflow-hidden`}
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/figma/start-scale.png"
@@ -191,6 +195,15 @@ export default function StartPage() {
           <h1 className="mt-[27px] text-4xl font-extrabold tracking-tight">
             살까 말까
           </h1>
+          {/* 서비스 소개: 온보딩 단계를 늘리지 않고 시작 화면에 함께 보여 줘요. */}
+          <h2 className="mt-4 text-[17px] font-semibold leading-6 text-[#1f1f1f]">
+            사고 싶은 물건,
+            <br />
+            정말 그만한 가치가 있을까요?
+          </h2>
+          <p className="mt-2 text-sm leading-5 text-[#6e6e6e]">
+            사고 싶은 물건의 가격을 평소 즐기는 소비와 비교해 보고, 나에게 더 가치 있는 선택을 찾아보세요.
+          </p>
         </div>
       </Screen>
       <a

@@ -8,7 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { DEFAULT_UNIT_IDS } from "@/lib/constants/units";
+import { DEFAULT_UNIT_IDS, sanitizeUnitIds } from "@/lib/constants/units";
 import { installGlobalTracking } from "@/lib/analytics/screen";
 import {
   countOnce,
@@ -105,6 +105,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       initAnalytics(nextProfile?.id);
       setAnalyticsNickname(nextProfile?.name);
       trackAppOpened(); // 서비스 접속(탭당 1회)
+
+      // 이전에 고른 비교 항목 중 지금은 없는 것이 있으면 걸러 냅니다.
+      if (nextProfile) {
+        const cleaned = sanitizeUnitIds(nextProfile.selectedUnitIds);
+        if (cleaned.join() !== nextProfile.selectedUnitIds.join()) {
+          nextProfile = { ...nextProfile, selectedUnitIds: cleaned };
+          saveProfile(nextProfile);
+        }
+      }
 
       // 로그인 기능이 꺼져 있으면(V1 테스트) 예전 로그인 프로필도 익명 프로필로 다룹니다.
       // 기록(items)과 id는 그대로 두어, 로그인을 다시 켜도 복구할 수 있습니다.
@@ -267,7 +276,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateSelectedUnits = useCallback(
     (unitIds: string[]) => {
-      const normalized = unitIds.length > 0 ? unitIds : DEFAULT_UNIT_IDS;
+      const normalized = sanitizeUnitIds(unitIds);
       const base: UserProfile = profile ?? {
         id: createUuid(),
         name: "",

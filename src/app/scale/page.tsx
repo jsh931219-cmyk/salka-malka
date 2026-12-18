@@ -91,7 +91,7 @@ export default function ScalePage() {
       product_id: productKey,
       round: round.round,
       unit_id: round.alternativeUnitId,
-      unit_name: getUnitById(round.alternativeUnitId)?.name ?? "알바 시간",
+      unit_name: getUnitById(round.alternativeUnitId)?.name ?? (round.alternativeUnitId === "minimum-wage-hours" ? "알바 시간" : round.alternativeUnitId),
       alternative_title: round.alternativeTitle,
       alternative_subtitle: round.alternativeSubtitle,
       item_price: draft.price,

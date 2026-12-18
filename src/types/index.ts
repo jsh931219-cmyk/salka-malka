@@ -1,3 +1,4 @@
+/** 가격대 묶음: 1만 원 미만 / 1만~5만 원 미만 / 5만 원 이상 */
 export type UnitTier = "snack" | "meal" | "experience";
 
 export interface UnitDefinition {
