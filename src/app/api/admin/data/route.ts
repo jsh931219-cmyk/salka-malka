@@ -33,9 +33,13 @@ export async function GET(request: Request) {
   }
 
   const all = await listAll("data/");
-  const rounds = [...new Set(all.map((p) => p.split("/")[1]).filter(Boolean))].sort();
+  // 지금 진행 중인 회차(NEXT_PUBLIC_TEST_ROUND)가 기본이며, 데이터가 없어도 목록에 보입니다.
+  const current = safeSegment(process.env.NEXT_PUBLIC_TEST_ROUND ?? "");
+  const rounds = [
+    ...new Set([...all.map((p) => p.split("/")[1]).filter(Boolean), ...(current ? [current] : [])]),
+  ].sort();
   const roundParam = new URL(request.url).searchParams.get("round");
-  const round = safeSegment(roundParam) ?? rounds[rounds.length - 1] ?? null;
+  const round = safeSegment(roundParam) ?? current ?? rounds[rounds.length - 1] ?? null;
   if (!round) return NextResponse.json({ rounds, round: null, users: [], funnel: [] });
 
   const eventPaths = all.filter((p) => p.startsWith(`data/${round}/events/`));
