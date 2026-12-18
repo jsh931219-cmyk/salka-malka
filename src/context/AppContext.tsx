@@ -9,7 +9,12 @@ import React, {
   useState,
 } from "react";
 import { DEFAULT_UNIT_IDS } from "@/lib/constants/units";
-import { initAnalytics, trackEvent } from "@/lib/analytics/tracker";
+import {
+  initAnalytics,
+  trackEvent,
+  trackOnce,
+  trackOncePerSession,
+} from "@/lib/analytics/tracker";
 import {
   clearProfile,
   loadDraft,
@@ -22,6 +27,7 @@ import {
 import {
   createClient,
   isDemoLoginEnabled,
+  isLoginEnabled,
   isSupabaseConfigured,
 } from "@/lib/supabase/client";
 import {
@@ -89,9 +95,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let nextProfile = loadProfile();
       let nextItems = loadItems();
       initAnalytics(nextProfile?.id);
+      trackOncePerSession("app_opened"); // 서비스 접속(탭당 1회)
+
+      // 로그인 기능이 꺼져 있으면(V1 테스트) 예전 로그인 프로필도 익명 프로필로 다룹니다.
+      // 기록(items)과 id는 그대로 두어, 로그인을 다시 켜도 복구할 수 있습니다.
+      if (!isLoginEnabled() && nextProfile && nextProfile.authMode !== "guest") {
+        nextProfile = {
+          ...nextProfile,
+          isLoggedIn: false,
+          authMode: "guest",
+          email: null,
+        };
+        saveProfile(nextProfile);
+      }
 
       // Supabase 세션이 있으면 서버의 프로필/보관함과 합칩니다.
-      const supabase = isSupabaseConfigured() ? createClient() : null;
+      const supabase =
+        isLoginEnabled() && isSupabaseConfigured() ? createClient() : null;
       if (supabase) {
         try {
           const { data } = await supabase.auth.getSession();
@@ -159,6 +179,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async (
     nextPath?: string
   ): Promise<{ mode: "supabase" | "demo" | "error" }> => {
+    // 로그인 기능이 꺼져 있으면 아무것도 하지 않습니다.
+    if (!isLoginEnabled()) return { mode: "error" };
+
     trackEvent("auth_started", { mode: "google" });
 
     if (isSupabaseConfigured()) {
@@ -318,6 +341,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         revisitDays,
         scaleRoundsCount: scaleRounds.length,
       });
+
+      // 퍼널 이벤트: 구매 여부를 정한 순간 한 번만 기록합니다.
+      if (status === "bought" || status === "resisted") {
+        trackOnce(status === "bought" ? "decision_buy" : "decision_not_buy", newItem.id, {
+          product_id: currentDraft.productId ?? newItem.id,
+          price: newItem.price,
+          item_id: newItem.id,
+          scale_wins: scaleRounds.filter((r) => r.winner === "item").length,
+        });
+      }
 
       if (status === "thinking" && profile?.isLoggedIn) {
         trackEvent("revisit_email_opt_in", {

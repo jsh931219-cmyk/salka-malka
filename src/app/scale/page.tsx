@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Screen } from "@/components/Screen";
 import { SilverScale } from "@/components/SilverScale";
-import { trackEvent } from "@/lib/analytics/tracker";
+import { trackEvent, trackOnce } from "@/lib/analytics/tracker";
 import { useRequireDraft } from "@/lib/hooks";
 import { buildScaleRounds } from "@/lib/utils/convert";
 import { formatKrw } from "@/lib/utils/format";
@@ -33,6 +33,18 @@ export default function ScalePage() {
     [draft, profile?.selectedUnitIds]
   );
   const round = rounds[choices.length];
+  const productKey = draft ? (draft.productId ?? `${draft.name}:${draft.price}`) : null;
+
+  // 저울질 시작: 첫 저울이 화면에 보였을 때 상품당 한 번
+  useEffect(() => {
+    if (productKey && draft && rounds.length > 0) {
+      trackOnce("weighing_started", productKey, {
+        product_id: productKey,
+        price: draft.price,
+        rounds: rounds.length,
+      });
+    }
+  }, [productKey, draft, rounds.length]);
 
   function choose(winner: "item" | "alternative") {
     if (!draft || !round || picked) return;
@@ -53,6 +65,12 @@ export default function ScalePage() {
     timer.current = setTimeout(() => {
       const next = [...choices, choice];
       if (next.length === rounds.length) {
+        trackOnce("weighing_completed", productKey ?? "unknown", {
+          product_id: productKey,
+          price: draft.price,
+          rounds: rounds.length,
+          item_wins: next.filter((c) => c.winner === "item").length,
+        });
         setDraftItem({ ...draft, scaleRounds: next });
         router.push("/decide");
         // 이동이 늦어지거나 실패해도 3/3에 갇히지 않게 직접 넘어갈 길을 냅니다.

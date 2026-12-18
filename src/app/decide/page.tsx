@@ -13,6 +13,7 @@ import {
   OTHER_CONCERN,
   splitConcerns,
 } from "@/lib/constants/concerns";
+import { isDeferEnabled } from "@/lib/config";
 import { useRequireDraft } from "@/lib/hooks";
 import { markRevisitDismissedInSession } from "@/lib/storage/localStore";
 import { objectParticle } from "@/lib/utils/format";
@@ -246,12 +247,21 @@ export default function DecidePage() {
       description="다른 선택들과 비교해 본 지금, 어떤 마음이 드나요?"
       footer={
         <>
-          <button type="button" className="flow-primary" onClick={() => setStep("reason")}>
-            아직 고민돼요
-          </button>
-          <button type="button" className="flow-outline" onClick={() => save("bought")}>
-            구매할래요
-          </button>
+          {/* V1 테스트: 구매 / 구매하지 않음 두 가지로 결정합니다. "아직 고민돼요"는 DEFER 스위치로 복구 */}
+          {isDeferEnabled() ? (
+            <>
+              <button type="button" className="flow-primary" onClick={() => setStep("reason")}>
+                아직 고민돼요
+              </button>
+              <button type="button" className="flow-outline" onClick={() => save("bought")}>
+                구매할래요
+              </button>
+            </>
+          ) : (
+            <button type="button" className="flow-primary" onClick={() => save("bought")}>
+              구매할래요
+            </button>
+          )}
           <button type="button" className="flow-link" onClick={() => save("resisted")}>
             구매하지 않을래요
           </button>

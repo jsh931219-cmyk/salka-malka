@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FlowScreen, InfoCard, IntervalPicker } from "@/components/Flow";
 import { useApp } from "@/context/AppContext";
-import { isGoogleLoginAvailable } from "@/lib/supabase/client";
+import { isGoogleLoginAvailable, isLoginEnabled } from "@/lib/supabase/client";
 import type { RevisitIntervalDays } from "@/types";
 
 /** 언제 다시 물어볼지 고르는 화면. days가 null이면 알림 없이 보관합니다. */
@@ -45,7 +45,7 @@ export function RemindStep({
             <button type="button" className="flow-primary" onClick={() => finish(days)}>
               리마인드 설정하기
             </button>
-          ) : (
+          ) : isLoginEnabled() ? (
             <button
               type="button"
               className="flow-outline disabled:opacity-35"
@@ -54,9 +54,17 @@ export function RemindStep({
             >
               Google로 계속하기
             </button>
-          )}
-          <button type="button" className="flow-link" onClick={() => finish(loggedIn ? null : days)}>
-            {loggedIn ? "알림 없이 보관할래요" : "로그인 없이 고민 카드 저장하기"}
+          ) : null}
+          <button
+            type="button"
+            className={!loggedIn && !isLoginEnabled() ? "flow-primary" : "flow-link"}
+            onClick={() => finish(loggedIn ? null : days)}
+          >
+            {loggedIn
+              ? "알림 없이 보관할래요"
+              : isLoginEnabled()
+                ? "로그인 없이 고민 카드 저장하기"
+                : "고민 카드 저장하기"}
           </button>
         </>
       }
@@ -71,7 +79,9 @@ export function RemindStep({
         <p className="text-sm leading-5 text-[#6e6e6e]">
           {loggedIn
             ? "오늘 고민했던 이유와 함께 이메일을 보내드려요."
-            : isGoogleLoginAvailable()
+            : !isLoginEnabled()
+              ? "이메일 알림은 지원하지 않아요. 고민 카드 이미지로 저장해 두세요."
+              : isGoogleLoginAvailable()
               ? `Google 계정으로 로그인하면 ${days}일 뒤 이메일로 다시 물어봐 드려요.`
               : "이메일 리마인드는 곧 열려요. 지금은 고민 카드 이미지로 저장할 수 있어요."}
         </p>

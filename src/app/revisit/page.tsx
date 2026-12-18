@@ -8,7 +8,7 @@ import { ResultStep } from "@/components/ResultSteps";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
 import { markRevisitDismissedInSession } from "@/lib/storage/localStore";
-import { isSupabaseConfigured } from "@/lib/supabase/client";
+import { isLoginEnabled, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { WishItem } from "@/types";
 import { formatConcerns } from "@/lib/constants/concerns";
 
@@ -40,7 +40,7 @@ export default function RevisitPage() {
     : pendingRevisitItems[0];
 
   if (!hydrated || !item) {
-    const canLogin = isSupabaseConfigured() && profile?.authMode !== "google";
+    const canLogin = isLoginEnabled() && isSupabaseConfigured() && profile?.authMode !== "google";
     return (
       <Screen
         step="revisit"

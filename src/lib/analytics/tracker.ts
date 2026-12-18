@@ -26,6 +26,10 @@ export function initAnalytics(userId?: string): void {
 
   window.__SALKKA_ANALYTICS_INITIALIZED__ = true;
 
+  // 로그인 없이도 사용자별로 행동을 구분할 수 있도록 익명 기기 ID를 미리 만들어 둡니다.
+  // Amplitude 연결 시 이 값이 device_id로 쓰입니다.
+  getOrCreateDeviceId();
+
   if (process.env.NODE_ENV === "development") {
     console.info("[Analytics] initialized", {
       provider: process.env.NEXT_PUBLIC_AMPLITUDE_API_KEY
@@ -36,9 +40,76 @@ export function initAnalytics(userId?: string): void {
   }
 }
 
-export function trackEvent(
+/** Amplitude로 보내는 이벤트. 나머지는 기기의 디버그 버퍼에만 쌓입니다. */
+const AMPLITUDE_EVENTS: ReadonlySet<AnalyticsEventName> = new Set([
+  "app_opened",
+  "product_registered",
+  "weighing_started",
+  "weighing_completed",
+  "decision_buy",
+  "decision_not_buy",
+]);
+
+/** 개발·검증 데이터와 실제 사용자 테스트 데이터를 구분하는 값 (env 속성) */
+function analyticsEnv(): string {
+  return (
+    process.env.NEXT_PUBLIC_APP_ENV ||
+    (process.env.NODE_ENV === "production" ? "user_test" : "dev")
+  );
+}
+
+const ONCE_KEY = "salkka_malkka_events_once_v1";
+
+function readOnce(): Record<string, true> {
+  try {
+    return JSON.parse(window.localStorage.getItem(ONCE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 같은 대상(key)에 대해 이벤트를 딱 한 번만 기록합니다. 새로고침·뒤로가기로 다시 들어와도 중복되지 않습니다.
+ * Amplitude에는 insert_id로도 넘겨 서버 쪽에서 한 번 더 중복을 걸러냅니다.
+ */
+export function trackOnce(
+  name: AnalyticsEventName,
+  key: string,
+  properties: Record<string, unknown> = {}
+): void {
+  if (typeof window === "undefined") return;
+  const id = `${name}:${key}`;
+  const done = readOnce();
+  if (done[id]) return;
+  done[id] = true;
+  try {
+    window.localStorage.setItem(ONCE_KEY, JSON.stringify(done));
+  } catch {
+    // 저장이 안 되어도 이벤트는 보냅니다.
+  }
+  trackEvent(name, properties, id);
+}
+
+/** 브라우저 탭(세션)당 한 번만 기록합니다. */
+export function trackOncePerSession(
   name: AnalyticsEventName,
   properties: Record<string, unknown> = {}
+): void {
+  if (typeof window === "undefined") return;
+  const key = `salkka_malkka_session_${name}`;
+  try {
+    if (window.sessionStorage.getItem(key)) return;
+    window.sessionStorage.setItem(key, "1");
+  } catch {
+    // sessionStorage를 못 쓰면 그냥 기록합니다.
+  }
+  trackEvent(name, properties);
+}
+
+export function trackEvent(
+  name: AnalyticsEventName,
+  properties: Record<string, unknown> = {},
+  insertId?: string
 ): void {
   if (typeof window === "undefined") return;
 
@@ -64,21 +135,27 @@ export function trackEvent(
     // localStorage 접근 불가 환경 무시
   }
 
-  // 2. Amplitude HTTP API 연동 (API Key가 있을 때 비동기 전송)
+  // 2. Amplitude HTTP API (키가 있고, 퍼널 이벤트일 때만). 이름·이미지 등 개인정보는 보내지 않습니다.
   const amplitudeKey = process.env.NEXT_PUBLIC_AMPLITUDE_API_KEY;
-  if (amplitudeKey) {
+  if (amplitudeKey && AMPLITUDE_EVENTS.has(name)) {
     const deviceId = getOrCreateDeviceId();
-    void fetch("https://api2.amplitude.com/2/httpapi", {
+    const endpoint =
+      process.env.NEXT_PUBLIC_AMPLITUDE_SERVER_ZONE === "EU"
+        ? "https://api.eu.amplitude.com/2/httpapi"
+        : "https://api2.amplitude.com/2/httpapi";
+    void fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         api_key: amplitudeKey,
         events: [
           {
-            device_id: deviceId,
+            device_id: deviceId, // 익명 기기 ID. user_id(로그인 정보)는 보내지 않습니다.
             event_type: payload.name,
-            event_properties: payload.properties,
+            event_properties: { ...properties, env: analyticsEnv() },
+            user_properties: { env: analyticsEnv(), app_version: "v1" },
             time: Date.now(),
+            insert_id: insertId ? `${deviceId}:${insertId}` : undefined,
           },
         ],
       }),
@@ -91,7 +168,7 @@ export function trackEvent(
   }
 }
 
-function getOrCreateDeviceId(): string {
+export function getOrCreateDeviceId(): string {
   const key = "salkka_malkka_device_id";
   try {
     const existing = window.localStorage.getItem(key);

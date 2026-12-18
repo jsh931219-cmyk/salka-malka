@@ -10,7 +10,8 @@ import {
   isRevisitDismissedInSession,
   markRevisitDismissedInSession,
 } from "@/lib/storage/localStore";
-import { isGoogleLoginAvailable } from "@/lib/supabase/client";
+import { isOnboardingEnabled } from "@/lib/config";
+import { isGoogleLoginAvailable, isLoginEnabled } from "@/lib/supabase/client";
 
 const SOURCE_URL = "https://github.com/jsh931219-cmyk/salka-malka";
 
@@ -37,7 +38,8 @@ export default function StartPage() {
       : undefined;
 
   // MVP: 구글 로그인이든 로그인 없이 둘러보기든 이름 고르기부터 시작해요.
-  const nextPath = "/onboarding/name";
+  // V1 테스트: 온보딩 없이 바로 상품 등록으로 갑니다.
+  const nextPath = isOnboardingEnabled() ? "/onboarding/name" : "/register";
 
   async function handleGoogle() {
     setError("");
@@ -95,30 +97,46 @@ export default function StartPage() {
         showArchive={Boolean(profile)}
         footer={
           <>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleGoogle}
-              disabled={!isGoogleLoginAvailable()}
-            >
-              <span aria-hidden className="text-base">
-                G
-              </span>
-              {isGoogleLoginAvailable()
-                ? "구글 로그인으로 시작하기"
-                : "구글 로그인은 준비 중이에요"}
-            </button>
-            {error && <p className="text-center text-sm">{error}</p>}
-            <button
-              type="button"
-              className="text-link mx-auto block py-2"
-              onClick={() => {
-                startGuestSession();
-                router.push(nextPath);
-              }}
-            >
-              로그인없이 둘러보기
-            </button>
+            {/* 로그인 기능이 꺼져 있으면(V1 테스트) 구글 버튼 없이 바로 시작합니다. */}
+            {isLoginEnabled() ? (
+              <>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleGoogle}
+                  disabled={!isGoogleLoginAvailable()}
+                >
+                  <span aria-hidden className="text-base">
+                    G
+                  </span>
+                  {isGoogleLoginAvailable()
+                    ? "구글 로그인으로 시작하기"
+                    : "구글 로그인은 준비 중이에요"}
+                </button>
+                {error && <p className="text-center text-sm">{error}</p>}
+                <button
+                  type="button"
+                  className="text-link mx-auto block py-2"
+                  onClick={() => {
+                    startGuestSession();
+                    router.push(nextPath);
+                  }}
+                >
+                  로그인없이 둘러보기
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => {
+                  startGuestSession();
+                  router.push(nextPath);
+                }}
+              >
+                시작하기
+              </button>
+            )}
           </>
         }
       >

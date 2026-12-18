@@ -55,6 +55,8 @@ export interface DraftItem {
   imageUrl: string | null;
   bgRemoved: boolean;
   recognizedByAi?: boolean;
+  /** 분석용 익명 상품 ID (같은 상품의 등록·저울질·결정을 이어 줍니다) */
+  productId?: string;
   scaleRounds?: ScaleRoundChoice[];
   concern?: string;
   /** 고민 화면에서 고르는 중인 내용. 뒤로 갔다 와도 유지합니다. */
@@ -84,4 +86,11 @@ export type AnalyticsEventName =
   | "scale_round_chosen"
   | "decision_made"
   | "revisit_email_opt_in"
-  | "revisit_answered";
+  | "revisit_answered"
+  // V1 사용자 테스트 핵심 퍼널 이벤트 (Amplitude로 전송되는 것은 이 6개뿐)
+  | "app_opened"
+  | "product_registered"
+  | "weighing_started"
+  | "weighing_completed"
+  | "decision_buy"
+  | "decision_not_buy";
