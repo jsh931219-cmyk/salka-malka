@@ -21,10 +21,13 @@ export function CropSheet({
   src,
   onCancel,
   onDone,
+  square = false,
 }: {
   src: string;
   onCancel: () => void;
   onDone: (cropped: string) => void;
+  /** true면 크롭 영역이 늘 정사각형이고, 결과는 640px 이하 JPEG로 돌려줘요(V1 테스트용). */
+  square?: boolean;
 }) {
   const imgRef = useRef<HTMLImageElement>(null);
   const [box, setBox] = useState<Box>({ x: 0.08, y: 0.08, w: 0.84, h: 0.84 });
@@ -44,6 +47,23 @@ export function CropSheet({
     const dx = (event.clientX - d.px) / rect.width;
     const dy = (event.clientY - d.py) / rect.height;
     const s = d.start;
+    if (square && d.mode !== "move") {
+      // 정사각형 유지: 반대쪽 모서리를 고정하고, 포인터가 가리키는 방향으로 한 변을 정해요.
+      const W = rect.width;
+      const H = rect.height;
+      const goW = d.mode.includes("w");
+      const goN = d.mode.includes("n");
+      const ax = (goW ? s.x + s.w : s.x) * W; // 고정 모서리(px)
+      const ay = (goN ? s.y + s.h : s.y) * H;
+      const px = (goW ? s.x : s.x + s.w) * W + dx * W; // 포인터가 가리키는 모서리(px)
+      const py = (goN ? s.y : s.y + s.h) * H + dy * H;
+      const maxSide = Math.min(goW ? ax : W - ax, goN ? ay : H - ay);
+      const side = clamp(Math.max(Math.abs(px - ax), Math.abs(py - ay)), MIN * Math.min(W, H), maxSide);
+      const left = goW ? ax - side : ax;
+      const top = goN ? ay - side : ay;
+      setBox({ x: left / W, y: top / H, w: side / W, h: side / H });
+      return;
+    }
     if (d.mode === "move") {
       setBox({ ...s, x: clamp(s.x + dx, 0, 1 - s.w), y: clamp(s.y + dy, 0, 1 - s.h) });
       return;
@@ -69,15 +89,25 @@ export function CropSheet({
     if (!img) return;
     const sx = Math.round(box.x * img.naturalWidth);
     const sy = Math.round(box.y * img.naturalHeight);
-    const sw = Math.max(1, Math.round(box.w * img.naturalWidth));
-    const sh = Math.max(1, Math.round(box.h * img.naturalHeight));
+    let sw = Math.max(1, Math.round(box.w * img.naturalWidth));
+    let sh = Math.max(1, Math.round(box.h * img.naturalHeight));
+    if (square) {
+      // 반올림 오차로 비율이 틀어지지 않게 한 변으로 맞춰요.
+      const side = Math.min(sw, sh, img.naturalWidth - sx, img.naturalHeight - sy);
+      sw = sh = Math.max(1, side);
+    }
     const canvas = document.createElement("canvas");
-    canvas.width = sw;
-    canvas.height = sh;
+    const out = square ? Math.min(640, sw) : sw;
+    canvas.width = out;
+    canvas.height = square ? out : sh;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-    onDone(canvas.toDataURL("image/png"));
+    if (square) {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    onDone(square ? canvas.toDataURL("image/jpeg", 0.85) : canvas.toDataURL("image/png"));
   }
 
   const handle = "absolute size-7 touch-none";
@@ -103,7 +133,9 @@ export function CropSheet({
         <h2 className="text-[15px] leading-[21px] text-[#1a1a1a] font-semibold">사진 크롭</h2>
       </header>
       <p className="mt-2 text-sm leading-5 text-[#6b6b6b]">
-        남기고 싶은 부분만 네모로 맞춰 주세요. 그 부분으로 배경을 다시 지워요.
+        {square
+          ? "남기고 싶은 부분만 정사각형으로 맞춰 주세요."
+          : "남기고 싶은 부분만 네모로 맞춰 주세요. 그 부분으로 배경을 다시 지워요."}
       </p>
 
       <div className="flex min-h-0 flex-1 items-center justify-center py-4">
@@ -118,6 +150,18 @@ export function CropSheet({
             ref={imgRef}
             src={src}
             alt="크롭할 사진"
+            onLoad={(e) => {
+              if (!square) return;
+              // 사진 한가운데에 정사각형을 먼저 잡아 줘요.
+              const { width, height } = e.currentTarget;
+              const side = Math.min(width, height) * 0.84;
+              setBox({
+                x: (width - side) / 2 / width,
+                y: (height - side) / 2 / height,
+                w: side / width,
+                h: side / height,
+              });
+            }}
             draggable={false}
             className="block max-h-[calc(100dvh-250px)] max-w-full select-none object-contain [-webkit-touch-callout:none]"
           />

@@ -28,6 +28,7 @@ export interface WishItem {
   price: number;
   imageUrl?: string | null; // 원본 또는 누끼 처리된 data URL / storage URL
   bgRemoved: boolean;
+  productId?: string;
   status: DecisionStatus;
   scaleRounds: ScaleRoundChoice[];
   concern?: string | null; // 구매를 망설인 이유
@@ -93,4 +94,35 @@ export type AnalyticsEventName =
   | "weighing_started"
   | "weighing_completed"
   | "decision_buy"
-  | "decision_not_buy";
+  | "decision_not_buy"
+  // 공통 행동
+  | "consent_given"
+  | "screen_viewed"
+  | "screen_left"
+  | "screen_resumed"
+  | "button_clicked"
+  | "app_error"
+  | "input_error"
+  // 온보딩
+  | "onboarding_started"
+  | "nickname_saved"
+  | "unit_toggled"
+  | "units_selected"
+  | "onboarding_completed"
+  // 상품 등록
+  | "image_attached"
+  | "image_crop_cancelled"
+  | "image_cropped"
+  | "image_removed"
+  | "image_error"
+  | "product_field_edited"
+  | "product_edited"
+  | "registration_failed"
+  // 저울질
+  | "weighing_attempt_started"
+  | "scale_round_viewed"
+  // 결정 이후
+  | "result_viewed"
+  | "archive_viewed"
+  | "archive_tab_changed"
+  | "archive_item_deleted";

@@ -10,6 +10,7 @@ import {
   isRevisitDismissedInSession,
   markRevisitDismissedInSession,
 } from "@/lib/storage/localStore";
+import { giveConsent, hasConsent } from "@/lib/analytics/tracker";
 import { isOnboardingEnabled } from "@/lib/config";
 import { isGoogleLoginAvailable, isLoginEnabled } from "@/lib/supabase/client";
 
@@ -26,6 +27,22 @@ export default function StartPage() {
   } = useApp();
   const [dismissed, setDismissed] = useState(true);
   const [error, setError] = useState("");
+  const [consented, setConsented] = useState(true); // 이미 동의한 기기는 다시 묻지 않아요.
+  const [agree, setAgree] = useState(false);
+
+  useEffect(() => {
+    setConsented(hasConsent());
+  }, []);
+
+  function begin() {
+    if (!consented) {
+      if (!agree) return;
+      giveConsent();
+      setConsented(true);
+    }
+    startGuestSession();
+    router.push(nextPath);
+  }
 
   useEffect(() => {
     setDismissed(isRevisitDismissedInSession());
@@ -126,21 +143,42 @@ export default function StartPage() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => {
-                  startGuestSession();
-                  router.push(nextPath);
-                }}
-              >
-                시작하기
-              </button>
+              <>
+                {!consented && (
+                  <label className="flex items-start gap-2.5 text-left text-[11px] leading-4 text-[#6e6e6e]">
+                    <input
+                      type="checkbox"
+                      checked={agree}
+                      onChange={(e) => setAgree(e.target.checked)}
+                      className="mt-0.5 size-4 shrink-0 accent-[#121212]"
+                    />
+                    <span>
+                      <b className="font-semibold text-[#404040]">[필수] 사용자 테스트 수집 동의</b>
+                      <br />
+                      서비스 개선을 위해 닉네임, 상품명·가격, 상품 사진, 이용 기록을 수집해요. 사진은 관리자만
+                      볼 수 있는 비공개 저장소에 보관하고, 연락처·로그인 정보는 받지 않아요. 닉네임·사진에
+                      개인정보가 담기지 않게 해 주세요.
+                    </span>
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!consented && !agree}
+                  onClick={begin}
+                >
+                  시작하기
+                </button>
+              </>
             )}
           </>
         }
       >
-        <div className="flex flex-col pt-[clamp(24px,18.65dvh,163px)] text-center">
+        <div
+          className={`flex flex-col text-center ${
+            consented ? "pt-[clamp(24px,18.65dvh,163px)]" : "pt-[clamp(0px,4dvh,40px)]"
+          }`}
+        >
           {/* Figma 01: 303×209 상자에 은색 저울 이미지를 잘라 보여 줘요 */}
           <div className="relative mx-auto aspect-[303/209] w-full max-w-[303px] animate-float-subtle overflow-hidden">
             {/* eslint-disable-next-line @next/next/no-img-element */}

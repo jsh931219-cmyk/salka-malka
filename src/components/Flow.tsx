@@ -2,10 +2,9 @@
 
 /* eslint-disable @next/next/no-img-element -- 기기 안 data URL이라 next/image가 필요 없어요. */
 import Link from "next/link";
-import { useEffect } from "react";
 import { Package } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { trackEvent } from "@/lib/analytics/tracker";
+import { useScreenTracking } from "@/lib/analytics/screen";
 import { formatKrw } from "@/lib/utils/format";
 import type { AnalyticsStep, RevisitIntervalDays } from "@/types";
 
@@ -27,9 +26,7 @@ export function FlowScreen({
 }) {
   const { hydrated } = useApp();
 
-  useEffect(() => {
-    if (hydrated) trackEvent("step_viewed", { step });
-  }, [hydrated, step]);
+  useScreenTracking(step, hydrated);
 
   return (
     <main className="flex min-h-dvh flex-col px-6 pb-[30px] pt-5">
@@ -77,7 +74,7 @@ export function ItemSummary({
     >
       <span className="flex size-[76px] shrink-0 items-center justify-center">
         {item.imageUrl ? (
-          <img src={item.imageUrl} alt={item.name} className="size-full object-contain" />
+          <img src={item.imageUrl} alt={item.name} className="size-full rounded-[14px] object-cover" />
         ) : (
           <Package size={30} className="text-mono-muted" aria-hidden />
         )}

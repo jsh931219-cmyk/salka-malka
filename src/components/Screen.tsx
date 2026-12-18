@@ -2,10 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
 import { ChevronLeft } from "lucide-react";
 import { useApp } from "@/context/AppContext";
-import { trackEvent } from "@/lib/analytics/tracker";
+import { useScreenTracking } from "@/lib/analytics/screen";
 import type { AnalyticsStep } from "@/types";
 
 interface ScreenProps {
@@ -31,9 +30,7 @@ export function Screen({
   const router = useRouter();
   const { hydrated } = useApp();
 
-  useEffect(() => {
-    if (hydrated) trackEvent("step_viewed", { step });
-  }, [hydrated, step]);
+  useScreenTracking(step, hydrated);
 
   return (
     <main className="flex min-h-dvh flex-col px-6 pb-8 pt-3">

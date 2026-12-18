@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
+import { trackEvent, trackOnce } from "@/lib/analytics/tracker";
+import { getUnitById } from "@/lib/constants/units";
 import {
   DEFAULT_UNIT_IDS,
   UNIT_CATALOG,
@@ -21,6 +23,13 @@ export default function UnitsPage() {
   }, [hydrated, profile]);
 
   function toggle(id: string) {
+    const on = !selected.includes(id);
+    trackEvent("unit_toggled", {
+      unit_id: id,
+      unit_name: getUnitById(id)?.name,
+      selected: on,
+      selected_count: selected.length + (on ? 1 : -1),
+    });
     setSelected((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
@@ -39,6 +48,7 @@ export default function UnitsPage() {
           disabled={selected.length === 0}
           onClick={() => {
             updateSelectedUnits(selected);
+            trackOnce("onboarding_completed", "user", { unit_count: selected.length });
             router.push("/register");
           }}
         >

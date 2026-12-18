@@ -13,12 +13,12 @@ export function ItemThumb({
   return (
     <span
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-mono-subtle ${
-        src ? "p-1" : ""
+        src ? "" : ""
       }`}
       style={{ width: size, height: size }}
     >
       {src ? (
-        <img src={src} alt={alt} className="h-full w-full object-contain" />
+        <img src={src} alt={alt} className="h-full w-full object-cover" />
       ) : (
         <Package size={size * 0.4} className="text-mono-muted" aria-hidden />
       )}

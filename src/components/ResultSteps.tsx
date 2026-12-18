@@ -1,6 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { trackEvent } from "@/lib/analytics/tracker";
 import { Field, FlowScreen, InfoCard, ItemSummary } from "@/components/Flow";
 import { formatMonthDay } from "@/lib/utils/format";
 import type { WishItem } from "@/types";
@@ -9,6 +11,14 @@ import { formatConcerns } from "@/lib/constants/concerns";
 /** 결정 저장 뒤의 안내 화면 (리마인드 설정 완료 / 알림 없이 보관 / 결정 기록) */
 export function ResultStep({ item }: { item: WishItem }) {
   const router = useRouter();
+  useEffect(() => {
+    trackEvent("result_viewed", {
+      item_id: item.id,
+      product_id: item.productId ?? item.id,
+      status: item.status,
+    });
+  }, [item.id, item.productId, item.status]);
+
   const thinking = item.status === "thinking";
   const reminded = thinking && Boolean(item.revisitAt) && !item.revisitEmailSent;
   const [title, description] = reminded

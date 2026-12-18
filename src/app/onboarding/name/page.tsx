@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
+import { trackEvent, trackOnce } from "@/lib/analytics/tracker";
 
 export default function NamePage() {
   const router = useRouter();
@@ -14,9 +15,17 @@ export default function NamePage() {
     if (hydrated && profile?.name) setName(profile.name);
   }, [hydrated, profile?.name]);
 
+  // 온보딩 시작: 사용자당 한 번
+  useEffect(() => {
+    if (hydrated) trackOnce("onboarding_started", "user");
+  }, [hydrated]);
+
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      trackEvent("input_error", { field: "nickname", reason: "empty" });
+      return;
+    }
     updateUserName(name);
     router.push("/onboarding/units");
   }

@@ -9,11 +9,16 @@ import React, {
   useState,
 } from "react";
 import { DEFAULT_UNIT_IDS } from "@/lib/constants/units";
+import { installGlobalTracking } from "@/lib/analytics/screen";
 import {
+  countOnce,
   initAnalytics,
+  readCounter,
+  setAnalyticsNickname,
+  sinceMark,
+  trackAppOpened,
   trackEvent,
   trackOnce,
-  trackOncePerSession,
 } from "@/lib/analytics/tracker";
 import {
   clearProfile,
@@ -88,6 +93,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<WishItem[]>([]);
   const [draft, setDraftState] = useState<DraftItem | null>(null);
 
+  // 화면 이탈·클릭·오류 기록은 앱 전체에 한 번만 설치합니다.
+  useEffect(() => installGlobalTracking(), []);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -95,7 +103,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let nextProfile = loadProfile();
       let nextItems = loadItems();
       initAnalytics(nextProfile?.id);
-      trackOncePerSession("app_opened"); // 서비스 접속(탭당 1회)
+      setAnalyticsNickname(nextProfile?.name);
+      trackAppOpened(); // 서비스 접속(탭당 1회)
 
       // 로그인 기능이 꺼져 있으면(V1 테스트) 예전 로그인 프로필도 익명 프로필로 다룹니다.
       // 기록(items)과 id는 그대로 두어, 로그인을 다시 켜도 복구할 수 있습니다.
@@ -158,7 +167,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const startGuestSession = useCallback((): UserProfile => {
     if (profile) {
-      trackEvent("auth_started", { mode: "guest", returning: true });
       return profile;
     }
     const next: UserProfile = {
@@ -172,7 +180,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createdAt: new Date().toISOString(),
     };
     persistProfile(next);
-    trackEvent("auth_started", { mode: "guest", returning: false });
     return next;
   }, [persistProfile, profile]);
 
@@ -246,7 +253,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const next: UserProfile = { ...base, name: trimmed };
       persistProfile(next);
-      trackEvent("step_completed", { step: "onboarding_name" });
+      // 닉네임을 익명 ID와 연결합니다. 이후 모든 이벤트에 함께 기록돼요.
+      setAnalyticsNickname(trimmed);
+      trackEvent("nickname_saved", {
+        nickname: trimmed,
+        nickname_length: trimmed.length,
+        is_first: !profile?.name,
+        changed: (profile?.name ?? "") !== trimmed,
+      });
     },
     [persistProfile, profile]
   );
@@ -266,8 +280,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       };
       const next: UserProfile = { ...base, selectedUnitIds: normalized };
       persistProfile(next);
-      trackEvent("unit_preferences_saved", {
-        unitIds: normalized,
+      trackEvent("units_selected", {
+        unit_ids: normalized, // 고른 순서 그대로
         count: normalized.length,
       });
     },
@@ -314,6 +328,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const newItem: WishItem = {
         id: createUuid(),
+        productId: currentDraft.productId,
         name: currentDraft.name,
         price: currentDraft.price,
         imageUrl: currentDraft.imageUrl,
@@ -334,21 +349,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       saveItems(nextItems);
       void pushItem(newItem);
 
-      trackEvent("decision_made", {
-        itemId: newItem.id,
-        price: newItem.price,
-        status,
-        revisitDays,
-        scaleRoundsCount: scaleRounds.length,
-      });
-
       // 퍼널 이벤트: 구매 여부를 정한 순간 한 번만 기록합니다.
       if (status === "bought" || status === "resisted") {
-        trackOnce(status === "bought" ? "decision_buy" : "decision_not_buy", newItem.id, {
-          product_id: currentDraft.productId ?? newItem.id,
+        const productKey = currentDraft.productId ?? newItem.id;
+        trackOnce(status === "bought" ? "decision_buy" : "decision_not_buy", productKey, {
+          product_id: productKey,
+          product_name: newItem.name,
           price: newItem.price,
           item_id: newItem.id,
           scale_wins: scaleRounds.filter((r) => r.winner === "item").length,
+          scale_rounds: scaleRounds.length,
+          weighing_attempts: readCounter("weighing_attempt", productKey),
+          edit_count: readCounter("product_edit", productKey),
+          // 저울질을 끝낸 뒤 결정하기까지 / 상품을 등록한 뒤 결정하기까지 걸린 시간
+          time_to_decide_ms: sinceMark("weighing_completed", productKey),
+          time_from_register_ms: sinceMark("product_registered", productKey),
+          product_seq: countOnce("decision_buy") + countOnce("decision_not_buy") + 1,
+          decision_changed: false,
         });
       }
 

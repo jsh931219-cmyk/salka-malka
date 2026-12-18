@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { ItemThumb } from "@/components/ItemThumb";
 import { Screen } from "@/components/Screen";
 import { useApp } from "@/context/AppContext";
+import { trackEvent } from "@/lib/analytics/tracker";
 import { isSupabaseConfigured } from "@/lib/supabase/client";
 import { formatKrw, formatMonthDay, formatRelativeDate } from "@/lib/utils/format";
 import type { DecisionStatus, WishItem } from "@/types";
@@ -24,6 +25,18 @@ export default function ArchivePage() {
   const [tab, setTab] = useState<DecisionStatus>("thinking");
   const lists = { thinking: pendingRevisitItems, bought: boughtItems, resisted: resistedItems };
   const list = lists[tab];
+
+  // 보관함을 열었을 때 쌓인 기록 수
+  useEffect(() => {
+    if (!hydrated) return;
+    trackEvent("archive_viewed", {
+      bought: boughtItems.length,
+      resisted: resistedItems.length,
+      thinking: pendingRevisitItems.length,
+    });
+    // 열 때 한 번만 기록합니다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
 
   // 고민 중인 것이 없으면 기록이 있는 탭을 먼저 보여줍니다.
   useEffect(() => {
@@ -60,7 +73,14 @@ export default function ArchivePage() {
           aria-label={`${item.name} 삭제`}
           className="self-start p-1 text-mono-muted hover:text-mono-ink"
           onClick={() => {
-            if (window.confirm(`'${item.name}' 기록을 지울까요?`)) deleteItem(item.id);
+            if (window.confirm(`'${item.name}' 기록을 지울까요?`)) {
+              trackEvent("archive_item_deleted", {
+                item_id: item.id,
+                product_id: item.productId ?? item.id,
+                status: item.status,
+              });
+              deleteItem(item.id);
+            }
           }}
         >
           <Trash2 size={18} />
@@ -119,7 +139,10 @@ export default function ArchivePage() {
             type="button"
             role="tab"
             aria-selected={tab === key}
-            onClick={() => setTab(key)}
+            onClick={() => {
+              if (key !== tab) trackEvent("archive_tab_changed", { from: tab, to: key });
+              setTab(key);
+            }}
             className={`-mb-px border-b-2 py-3 text-sm ${
               tab === key ? "border-mono-ink" : "border-transparent text-mono-muted"
             }`}
