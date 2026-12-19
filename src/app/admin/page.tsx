@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- 관리자 전용 화면의 이미지 미리보기예요. */
 import { useCallback, useEffect, useState } from "react";
+import { SurveyAdmin } from "./SurveyAdmin";
 
 /** 관리자 전용: 사용자별 등록 상품·이미지·가격·저울질 기록·구매 결정과 퍼널 요약 (/admin) */
 
@@ -86,6 +87,8 @@ export default function AdminPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState<string | null>(null);
+  const [tab, setTab] = useState<"data" | "survey">("data");
+  const [surveyBrief, setSurveyBrief] = useState<Record<string, { status: string; at: string | null }>>({});
 
   const load = useCallback(async (k: string, r: string | null) => {
     setError("");
@@ -102,6 +105,15 @@ export default function AdminPage() {
     setData(json);
     setRound(json.round);
   }, []);
+
+  // 사용자 카드에 보여 줄 "설문 응답 여부" (실패해도 기존 화면에는 영향이 없어요)
+  useEffect(() => {
+    if (!key || !round) return;
+    void fetch(`/api/admin/survey?brief=1&round=${encodeURIComponent(round)}`, { headers: { "x-admin-key": key }, cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => setSurveyBrief(j?.users ?? {}))
+      .catch(() => setSurveyBrief({}));
+  }, [key, round]);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(KEY);
@@ -125,9 +137,10 @@ export default function AdminPage() {
         <button
           className="btn-primary"
           onClick={() => {
-            sessionStorage.setItem(KEY, input);
-            setKey(input);
-            void load(input, null);
+            const k = input.trim(); // 복사할 때 딸려 온 공백·줄바꿈 제거
+            sessionStorage.setItem(KEY, k);
+            setKey(k);
+            void load(k, null);
           }}
         >
           열기
@@ -168,9 +181,18 @@ export default function AdminPage() {
         </button>
       </header>
       {error && <p className="mt-3">{error}</p>}
-      {!data?.round && data && <p className="mt-6">아직 저장된 데이터가 없어요.</p>}
+      <nav className="mt-3 flex gap-2">
+        <button className={`rounded-full border px-3 py-1 ${tab === "data" ? "bg-[#131313] text-white" : ""}`} onClick={() => setTab("data")}>
+          테스트 데이터
+        </button>
+        <button className={`rounded-full border px-3 py-1 ${tab === "survey" ? "bg-[#131313] text-white" : ""}`} onClick={() => setTab("survey")}>
+          후속 설문
+        </button>
+      </nav>
+      {tab === "survey" && <SurveyAdmin adminKey={key} round={round} />}
+      {tab === "data" && !data?.round && data && <p className="mt-6">아직 저장된 데이터가 없어요.</p>}
 
-      {data?.round && (
+      {tab === "data" && data?.round && (
         <>
           <p className="mt-3 text-[#6e6e6e]">
             회차 <b>{data.round}</b> · 사용자 {data.users.length}명 · 이벤트 {data.total_events}건
@@ -200,7 +222,20 @@ export default function AdminPage() {
                 <button className="w-full text-left" onClick={() => setOpen(open === u.anon_id ? null : u.anon_id)}>
                   <p className="font-semibold">
                     {u.nickname ?? "(닉네임 없음)"}{" "}
-                    <span className="font-normal text-[#999]">{u.anon_id.slice(0, 8)} · {u.env}</span>
+                    <span className="font-normal text-[#999]">{u.anon_id.slice(0, 8)} · {u.env}</span>{" "}
+                    {surveyBrief[u.anon_id] && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-normal ${
+                          surveyBrief[u.anon_id].status === "submitted" ? "bg-[#131313] text-white" : "bg-[#f0f0f0] text-[#6e6e6e]"
+                        }`}
+                      >
+                        {surveyBrief[u.anon_id].status === "submitted"
+                          ? `설문 응답 완료 · ${fmt(surveyBrief[u.anon_id].at ?? undefined)}`
+                          : surveyBrief[u.anon_id].status === "started"
+                            ? "설문 시작만 함"
+                            : "설문 미응답"}
+                      </span>
+                    )}
                   </p>
                   <p className="text-[#6e6e6e]">
                     방문 {u.visit_count}회 · 세션 {u.sessions} · 이벤트 {u.event_count} · 상품 {u.products.length}개 ·

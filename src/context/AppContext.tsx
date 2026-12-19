@@ -94,7 +94,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [draft, setDraftState] = useState<DraftItem | null>(null);
 
   // 화면 이탈·클릭·오류 기록은 앱 전체에 한 번만 설치합니다.
-  useEffect(() => installGlobalTracking(), []);
+  // 후속 설문(/survey)은 별도 퍼널이라, 설문 화면의 클릭·이탈이 V1 기록에 섞이지 않게 건너뜁니다.
+  useEffect(() => {
+    if (window.location.pathname.startsWith("/survey")) return;
+    return installGlobalTracking();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,7 +108,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       let nextItems = loadItems();
       initAnalytics(nextProfile?.id);
       setAnalyticsNickname(nextProfile?.name);
-      trackAppOpened(); // 서비스 접속(탭당 1회)
+      // 서비스 접속(탭당 1회). 설문 접속은 V1 app_opened에 반영하지 않습니다.
+      if (!window.location.pathname.startsWith("/survey")) trackAppOpened();
 
       // 이전에 고른 비교 항목 중 지금은 없는 것이 있으면 걸러 냅니다.
       if (nextProfile) {

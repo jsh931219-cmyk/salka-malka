@@ -84,3 +84,13 @@ Copyright (C) 2026 jsh931219-cmyk
 | Pretendard (글꼴) | SIL Open Font License 1.1 |
 
 설치된 패키지의 전체 목록과 각 라이선스는 `npm ls`와 `node_modules/<패키지>/LICENSE`에서 확인할 수 있습니다. 그 밖에 `sharp-libvips`(LGPL-3.0)가 Next.js의 이미지 처리 의존성으로 함께 설치될 수 있습니다.
+
+## 후속 사용자 설문 (/survey)
+
+- 접속: `/survey` (기존 V1에는 링크·배너 없음). 관리자: `/admin` → "후속 설문" 탭.
+- 필요 환경변수: `SURVEY_SECRET`(설문 토큰 암호화, `ADMIN_KEY`와 별도, 16자 이상), 선택 `SURVEY_TEST_ROUND`(미지정 시 현재 회차).
+- 저장 위치: `data/{회차}/survey/{env}/…` (비공개 저장소). Production 외(로컬·Preview) 응답은 항상 `env=dev`로 분리 저장됩니다.
+- Preview는 `SURVEY_TEST_ROUND`가 `preview-`로 시작할 때만 동작하고, 관리자 API도 그 회차만 읽습니다(`src/middleware.ts`).
+- 로컬 검증: `SURVEY_STORE=local`이면 `.survey-dev-data/`(gitignore)에 읽고 씁니다. 실제 저장소를 건드리지 않아요.
+- 보관·파기: 2027-01-22까지 보관 후 `scripts/purge-after-retention.mjs`(기본 미리보기)로 파기. 파기 전에 "익명화 발언" CSV와 통계를 내려받아 두세요.
+- 새 단계(V2 등) 추가: `src/lib/survey/schema.ts`의 `QUESTIONS`·`SECTIONS`에 추가.
